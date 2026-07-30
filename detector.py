@@ -28,7 +28,7 @@ from ultralytics import YOLO
 # Start with a general PPE model downloaded from Roboflow Universe
 # (search "hardhat detection" or "PPE detection", export as YOLOv8 .pt),
 # or fine-tune yolov8n.pt yourself on such a dataset (see README).
-MODEL_PATH = "best.pt"          # <-- replace with your model file
+MODEL_PATH = "models/best.pt"          # <-- replace with your model file
 
 # Class names as trained by your model. EDIT THIS to match your model's
 # data.yaml class list exactly (order matters!). This is a common layout
