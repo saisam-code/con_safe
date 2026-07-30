@@ -23,7 +23,7 @@ import pandas as pd
 from datetime import datetime
 from ultralytics import YOLO
 
-MODEL_PATH = "best.pt"
+MODEL_PATH = "model/best.pt"
 
 CLASS_NAMES = {
     0: "Hardhat",
