@@ -173,7 +173,10 @@ if st.session_state.running:
         st.error("Could not read from video source.")
         st.stop()
     h, w = frame0.shape[:2]
-    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)  # rewind (works for files; harmless no-op for webcam)
+    # Note: we already consumed frame 0 above to read its dimensions.
+    # We do NOT seek back to frame 0 — cv2's CAP_PROP_POS_FRAMES seek is
+    # unreliable across video codecs and can return bad/empty frames.
+    # Losing one frame at the very start is harmless.
 
     if zone_enabled:
         zone = np.array([
@@ -192,7 +195,7 @@ if st.session_state.running:
 
     while cap.isOpened() and st.session_state.running:
         ret, frame = cap.read()
-        if not ret:
+        if not ret or frame is None or frame.size == 0:
             break
         frame_no += 1
 
