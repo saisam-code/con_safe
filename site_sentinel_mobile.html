@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SITE_SENTINEL AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #141210;
+    --panel: #1c1a17;
+    --panel-border: #2c2924;
+    --text: #ece7e0;
+    --text-dim: #8a8580;
+    --accent: #e8a870;
+    --accent-dim: #b9835a;
+    --green: #6fd68a;
+    --red: #e97b6e;
+    --amber: #e8a870;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ background:#0a0908; }
+  body{
+    font-family:'Inter', sans-serif;
+    color:var(--text);
+    display:flex;
+    justify-content:center;
+  }
+  .device{
+    width:100%;
+    max-width:430px;
+    min-height:100vh;
+    background:var(--bg);
+    position:relative;
+    padding-bottom:78px;
+  }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+
+  /* Header */
+  header{
+    padding:22px 20px 14px;
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+  }
+  header .brand-sub{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.14em;
+    color:var(--accent);
+    text-transform:lowercase;
+  }
+  header .brand-main{
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:0.1em;
+    color:var(--text-dim);
+  }
+
+  /* Metric grid */
+  .metrics{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+    padding:6px 20px 4px;
+  }
+  .card{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:14px;
+    padding:16px;
+  }
+  .metric-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.08em;
+    color:var(--text-dim);
+    text-transform:uppercase;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    margin-bottom:10px;
+  }
+  .metric-label svg{ opacity:0.55; flex-shrink:0; }
+  .metric-value{
+    font-family:'JetBrains Mono', monospace;
+    font-size:26px;
+    font-weight:700;
+    line-height:1;
+  }
+  .metric-sub{
+    margin-top:8px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+  }
+  .metric-sub.up{ color:var(--green); }
+  .badge{
+    display:inline-block;
+    margin-top:8px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    letter-spacing:0.08em;
+    background:rgba(233,123,110,0.15);
+    color:var(--red);
+    padding:3px 8px;
+    border-radius:5px;
+  }
+  .bar-track{
+    height:5px;
+    border-radius:3px;
+    background:#2c2924;
+    margin-top:10px;
+    overflow:hidden;
+  }
+  .bar-fill{ height:100%; border-radius:3px; }
+  .live-dot{
+    width:6px; height:6px; border-radius:50%;
+    background:var(--amber);
+    display:inline-block;
+    margin-right:5px;
+    animation:pulse 1.4s infinite;
+  }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+
+  /* Camera feed */
+  .feed-wrap{
+    margin:14px 20px 0;
+    border-radius:16px;
+    border:1.5px solid var(--accent-dim);
+    overflow:hidden;
+    position:relative;
+    background:#000;
+  }
+  .feed-img{
+    width:100%;
+    aspect-ratio: 4/3;
+    object-fit:cover;
+    display:block;
+    filter:brightness(0.85) saturate(1.05);
+  }
+  .feed-overlay{ position:absolute; inset:0; }
+  .box{
+    position:absolute;
+    border:2px solid var(--green);
+    border-radius:3px;
+  }
+  .box.violation{ border-color:var(--red); }
+  .box-tag{
+    position:absolute;
+    top:-20px; left:-2px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    font-weight:700;
+    padding:2px 5px;
+    border-radius:3px;
+    background:var(--green);
+    color:#0a0908;
+    white-space:nowrap;
+  }
+  .box.violation .box-tag{ background:var(--red); }
+  .feed-controls{
+    position:absolute;
+    left:0; right:0; bottom:0;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:10px 12px;
+    background:linear-gradient(transparent, rgba(0,0,0,0.65));
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+  }
+  .feed-controls .left{ display:flex; align-items:center; gap:10px; }
+  .icon-btn{
+    width:26px; height:26px;
+    border-radius:50%;
+    background:rgba(255,255,255,0.12);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .feed-timestamp{ line-height:1.25; }
+  .feed-zone{ text-align:right; line-height:1.25; }
+
+  /* Section titles */
+  .section{ margin:20px 20px 0; }
+  .section-title{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    font-weight:700;
+    letter-spacing:0.1em;
+    color:var(--text-dim);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:12px;
+  }
+  .section-title .export{
+    color:var(--accent);
+    font-size:10px;
+    letter-spacing:0.06em;
+  }
+
+  /* Violation log */
+  .log-head{
+    display:grid;
+    grid-template-columns:1fr 1.3fr 1fr;
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--text-dim);
+    letter-spacing:0.06em;
+    padding-bottom:8px;
+    border-bottom:1px solid var(--panel-border);
+  }
+  .log-row{
+    display:grid;
+    grid-template-columns:1fr 1.3fr 1fr;
+    padding:11px 0;
+    border-bottom:1px solid var(--panel-border);
+    font-size:12.5px;
+  }
+  .log-row:last-child{ border-bottom:none; }
+  .log-time{ font-family:'JetBrains Mono', monospace; color:var(--text-dim); }
+  .log-type{ color:var(--red); font-weight:600; }
+  .log-type.warn{ color:var(--amber); }
+  .log-zone{ color:var(--text-dim); font-family:'JetBrains Mono', monospace; }
+
+  /* Trends */
+  .trend-row{ margin-bottom:14px; }
+  .trend-row:last-child{ margin-bottom:0; }
+  .trend-label{
+    display:flex; justify-content:space-between;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    margin-bottom:6px;
+  }
+  .trend-label .val{ color:var(--green); font-weight:700; }
+  .trend-label .val.risk{ color:var(--red); }
+
+  .weekbars{
+    display:flex;
+    align-items:flex-end;
+    gap:8px;
+    height:90px;
+    margin-top:18px;
+    padding:0 2px;
+  }
+  .weekbar{ flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .weekbar .stem{
+    width:100%;
+    border-radius:4px 4px 0 0;
+    background:var(--accent-dim);
+  }
+  .weekbar.peak .stem{ background:var(--accent); }
+  .weekbar span{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9.5px;
+    color:var(--text-dim);
+  }
+
+  /* Heatmap */
+  .heatmap{
+    position:relative;
+    border-radius:10px;
+    overflow:hidden;
+    border:1px solid var(--panel-border);
+    background:
+      radial-gradient(circle at 30% 40%, rgba(233,123,110,0.35), transparent 40%),
+      radial-gradient(circle at 68% 70%, rgba(232,168,112,0.3), transparent 35%),
+      repeating-linear-gradient(0deg, #201d19, #201d19 1px, #17140f 1px, #17140f 22px),
+      repeating-linear-gradient(90deg, #201d19, #201d19 1px, #17140f 1px, #17140f 22px);
+    height:150px;
+  }
+  .dot{
+    position:absolute;
+    width:10px; height:10px;
+    border-radius:50%;
+    box-shadow:0 0 0 6px currentColor, 0 0 10px currentColor;
+    opacity:0.85;
+  }
+  .alert-note{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--text-dim);
+    margin-top:10px;
+    line-height:1.5;
+  }
+  .alert-note b{ color:var(--accent); }
+
+  .bottom-space{ height:10px; }
+
+  /* Bottom nav */
+  nav{
+    position:fixed;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:0;
+    width:100%;
+    max-width:430px;
+    background:#191613;
+    border-top:1px solid var(--panel-border);
+    display:flex;
+    justify-content:space-around;
+    padding:10px 8px 16px;
+  }
+  .nav-item{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:4px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--text-dim);
+    padding:6px 14px;
+    border-radius:12px;
+  }
+  .nav-item.active{
+    background:var(--accent);
+    color:#241a10;
+    font-weight:700;
+  }
+</style>
+</head>
+<body>
+<div class="device">
+
+  <header>
+    <span class="brand-sub">engineering</span>
+    <span class="brand-main">SITE_SENTINEL AI</span>
+  </header>
+
+  <div class="metrics">
+    <div class="card">
+      <div class="metric-label">TOTAL PEOPLE
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="3"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/><circle cx="17" cy="7" r="2.5"/></svg>
+      </div>
+      <div class="metric-value" id="mTotalPeople">42</div>
+      <div class="metric-sub up">↗ +5 vs last hour</div>
+    </div>
+
+    <div class="card">
+      <div class="metric-label">PPE VIOLATIONS
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.7 3.86a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </div>
+      <div class="metric-value" id="mViolations">3</div>
+      <div class="badge">CRITICAL</div>
+    </div>
+
+    <div class="card">
+      <div class="metric-label">COMPLIANCE RATE
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div class="metric-value" style="color:var(--green)" id="mCompliance">98.2%</div>
+      <div class="bar-track"><div class="bar-fill" style="width:98.2%;background:var(--green)"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="metric-label">ACTIVE ALERTS
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      </div>
+      <div class="metric-value" style="color:var(--accent)" id="mAlerts">12</div>
+      <div class="metric-sub" style="color:var(--accent)"><span class="live-dot"></span>LIVE MONITORING</div>
+    </div>
+  </div>
+
+  <div class="feed-wrap">
+    <img class="feed-img" src="https://images.unsplash.com/photo-1541888946425-d81bb19240f5?q=80&w=1200&auto=format&fit=crop" alt="Construction site camera feed">
+    <div class="feed-overlay">
+      <div class="box" style="top:28%; left:18%; width:16%; height:30%;">
+        <div class="box-tag">WORKER_042 94%</div>
+      </div>
+      <div class="box violation" style="top:38%; left:52%; width:20%; height:34%;">
+        <div class="box-tag">WORKER_089 88%</div>
+      </div>
+    </div>
+    <div class="feed-controls">
+      <div class="left">
+        <div class="icon-btn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        </div>
+        <div class="icon-btn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+        </div>
+        <div class="feed-timestamp mono" id="feedTime">09:42:15<br>UTC</div>
+      </div>
+      <div class="feed-zone mono">ZONE: B-4<br>SCAFFOLD</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">🛡 RECENT VIOLATION LOG <span class="export">EXPORT CSV</span></div>
+    <div class="card" style="padding:14px 16px;">
+      <div class="log-head"><span>TIMESTAMP</span><span>TYPE</span><span>ZONE</span></div>
+      <div class="log-row">
+        <span class="log-time">12:44:02</span>
+        <span class="log-type">Missing Hard Hat</span>
+        <span class="log-zone">Zone A-1</span>
+      </div>
+      <div class="log-row">
+        <span class="log-time">12:41:55</span>
+        <span class="log-type">Unauthorized Entry</span>
+        <span class="log-zone">Loading Dock</span>
+      </div>
+      <div class="log-row">
+        <span class="log-time">12:38:12</span>
+        <span class="log-type">No Safety Vest</span>
+        <span class="log-zone">Elevator Shaft</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">DETECTION TRENDS</div>
+    <div class="card">
+      <div class="trend-row">
+        <div class="trend-label"><span>Helmet Compliance</span><span class="val">94%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:94%;background:var(--green)"></div></div>
+      </div>
+      <div class="trend-row">
+        <div class="trend-label"><span>Vest Compliance</span><span class="val">99%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:99%;background:var(--green)"></div></div>
+      </div>
+      <div class="trend-row">
+        <div class="trend-label"><span>Zone Violation Risk</span><span class="val risk">12%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:12%;background:var(--red)"></div></div>
+      </div>
+
+      <div class="weekbars">
+        <div class="weekbar"><div class="stem" style="height:38px"></div><span>MON</span></div>
+        <div class="weekbar"><div class="stem" style="height:52px"></div><span>TUE</span></div>
+        <div class="weekbar"><div class="stem" style="height:34px"></div><span>WED</span></div>
+        <div class="weekbar"><div class="stem" style="height:66px"></div><span>THU</span></div>
+        <div class="weekbar"><div class="stem" style="height:44px"></div><span>FRI</span></div>
+        <div class="weekbar peak"><div class="stem" style="height:82px"></div><span>SAT</span></div>
+        <div class="weekbar"><div class="stem" style="height:30px"></div><span>SUN</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">SITE HEATMAP</div>
+    <div class="card">
+      <div class="heatmap">
+        <div class="dot" style="top:38%; left:28%; color:var(--amber);"></div>
+        <div class="dot" style="top:68%; left:58%; color:var(--red);"></div>
+      </div>
+      <div class="alert-note">ALERT: Crowding detected in <b>Sector B-Zone 4</b>. Monitoring frequency increased.</div>
+    </div>
+  </div>
+
+  <div class="bottom-space"></div>
+
+  <nav>
+    <div class="nav-item active">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      Dashboard
+    </div>
+    <div class="nav-item">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.7 3.86a2 2 0 0 0-3.4 0z"/></svg>
+      Alerts
+    </div>
+    <div class="nav-item">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+      Zones
+    </div>
+    <div class="nav-item">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+      Controls
+    </div>
+  </nav>
+
+</div>
+
+<script>
+  // Live clock in the feed timestamp
+  function pad(n){ return n.toString().padStart(2,'0'); }
+  function updateClock(){
+    const d = new Date();
+    document.getElementById('feedTime').innerHTML =
+      `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}<br>UTC`;
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // Gentle live-feel number drift (placeholder data — wire to real
+  // detection backend later by replacing these with fetch() calls)
+  let people = 42, violations = 3, alerts = 12;
+  setInterval(() => {
+    people += Math.random() > 0.5 ? 1 : -1;
+    people = Math.max(30, Math.min(55, people));
+    document.getElementById('mTotalPeople').textContent = people;
+
+    if (Math.random() > 0.85) {
+      violations += 1;
+      document.getElementById('mViolations').textContent = violations;
+    }
+  }, 4000);
+</script>
+</body>
+</html>
