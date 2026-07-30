@@ -217,7 +217,7 @@ if st.session_state.running:
                 continue
 
         if last_annotated_rgb is not None:
-            video_placeholder.image(last_annotated_rgb, channels="RGB", use_container_width=True)
+            video_placeholder.image(last_annotated_rgb, channels="RGB", use_column_width=True)
 
         now = time.time()
         fps = 1.0 / max(now - prev_time, 1e-6)
