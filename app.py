@@ -200,10 +200,24 @@ if st.session_state.running:
         frame_no += 1
 
         if frame_no % frame_skip == 0 or last_annotated_rgb is None:
-            annotated = monitor.process_frame(frame, frame_no)
-            last_annotated_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+            try:
+                annotated = monitor.process_frame(frame, frame_no)
+                if annotated is None:
+                    continue
+                # Ensure 3-channel uint8 BGR before converting, in case the
+                # source video has an unusual format (grayscale, alpha, etc.)
+                if len(annotated.shape) == 2:
+                    annotated = cv2.cvtColor(annotated, cv2.COLOR_GRAY2BGR)
+                elif annotated.shape[2] == 4:
+                    annotated = cv2.cvtColor(annotated, cv2.COLOR_BGRA2BGR)
+                annotated = annotated.astype("uint8")
+                last_annotated_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+            except Exception as frame_err:
+                st.warning(f"Skipped a bad frame: {frame_err}")
+                continue
 
-        video_placeholder.image(last_annotated_rgb, channels="RGB", use_container_width=True)
+        if last_annotated_rgb is not None:
+            video_placeholder.image(last_annotated_rgb, channels="RGB", use_container_width=True)
 
         now = time.time()
         fps = 1.0 / max(now - prev_time, 1e-6)
