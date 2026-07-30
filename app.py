@@ -1,266 +1,748 @@
-"""
-app.py
-Interactive Streamlit dashboard for AI Construction Site Safety Monitor.
-FULLY OFFLINE — local best.pt model, no API key needed.
+import os
+import time
+import tempfile
+from datetime import datetime
 
-Run with:
-    streamlit run app.py
-
-Features:
-  - Upload video OR use live webcam
-  - Live annotated detection feed (boxes + labels + confidence)
-  - Adjustable confidence threshold (live, no restart needed)
-  - Adjustable restricted zone (rectangle, set as % of frame so it works
-    on any video resolution) with on/off toggle
-  - Live metrics: total violations, violations by type, FPS
-  - Live bar chart of violation types
-  - Violation log table + CSV export
-"""
-
-import streamlit as st
 import cv2
 import numpy as np
-import tempfile
-import time
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
 
-from detector import SafetyMonitor, MODEL_PATH, DEFAULT_CONFIDENCE
-
-st.set_page_config(page_title="AI Construction Site Safety Monitor", layout="wide")
-
-
-@st.cache_resource(show_spinner="Loading model (first run only)...")
-def load_monitor(model_path: str):
-    """Cached so the YOLO model is loaded from disk ONCE, not on every
-    slider tweak / Streamlit rerun. This is the single biggest speed win.
-    Cached only on model_path — confidence is set afterward so tweaking
-    the slider doesn't reload the model."""
-    return SafetyMonitor(model_path, confidence=DEFAULT_CONFIDENCE)
+from detector import SafetyMonitor
 
 
+# -------------------------------------------------
+# PAGE CONFIG - MUST BE FIRST STREAMLIT COMMAND
+# -------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# Minimal custom styling for a more "dashboard" feel
-# ---------------------------------------------------------------------------
+st.set_page_config(
+    page_title="SiteSentinel AI",
+    page_icon="🦺",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+
+# -------------------------------------------------
+# CUSTOM CSS
+# -------------------------------------------------
+
 st.markdown("""
 <style>
-    div[data-testid="stMetric"] {
-        background-color: rgba(28, 131, 225, 0.08);
-        border: 1px solid rgba(28, 131, 225, 0.25);
-        border-radius: 10px;
-        padding: 12px;
-    }
-    .live-badge {
-        display: inline-block;
-        background-color: #ff4b4b;
-        color: white;
-        padding: 2px 10px;
-        border-radius: 12px;
-        font-size: 0.75rem;
-        font-weight: 600;
-        animation: pulse 1.5s infinite;
-    }
-    @keyframes pulse {
-        0% { opacity: 1; }
-        50% { opacity: 0.5; }
-        100% { opacity: 1; }
-    }
+
+.stApp {
+    background:
+        radial-gradient(circle at 15% 10%, rgba(255, 145, 45, 0.10), transparent 28%),
+        radial-gradient(circle at 85% 80%, rgba(255, 80, 50, 0.06), transparent 25%),
+        #0b0e13;
+    color: #f3f5f7;
+}
+
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
+header {visibility: hidden;}
+
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+    max-width: 1500px;
+}
+
+[data-testid="stSidebar"] {
+    background: #10151d;
+    border-right: 1px solid #252d38;
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3 {
+    color: #ffffff;
+}
+
+.hero {
+    background: linear-gradient(
+        135deg,
+        rgba(24, 30, 39, 0.96),
+        rgba(15, 19, 26, 0.96)
+    );
+    border: 1px solid #293340;
+    border-radius: 20px;
+    padding: 24px 28px;
+    margin-bottom: 18px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.hero-title {
+    font-size: 2.15rem;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+    color: #ffffff;
+}
+
+.hero-subtitle {
+    color: #929dab;
+    font-size: 1rem;
+    margin-top: 4px;
+}
+
+.status-online {
+    display: inline-block;
+    color: #5be39b;
+    background: rgba(48, 202, 124, 0.10);
+    border: 1px solid rgba(48, 202, 124, 0.28);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.metric-card {
+    background: linear-gradient(
+        145deg,
+        rgba(25, 31, 40, 0.98),
+        rgba(17, 22, 29, 0.98)
+    );
+    border: 1px solid #2a3440;
+    border-radius: 17px;
+    padding: 18px 20px;
+    min-height: 125px;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.18);
+}
+
+.metric-label {
+    color: #909baa;
+    font-size: 0.82rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+}
+
+.metric-value {
+    color: #ffffff;
+    font-size: 2.15rem;
+    font-weight: 800;
+    margin-top: 8px;
+}
+
+.metric-note {
+    color: #6fe0a5;
+    font-size: 0.78rem;
+    margin-top: 3px;
+}
+
+.panel {
+    background: rgba(18, 23, 31, 0.96);
+    border: 1px solid #29333e;
+    border-radius: 18px;
+    padding: 18px;
+}
+
+.panel-title {
+    color: #ffffff;
+    font-size: 1.05rem;
+    font-weight: 750;
+    margin-bottom: 12px;
+}
+
+.alert-critical {
+    background: rgba(255, 77, 77, 0.10);
+    border-left: 4px solid #ff5757;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+}
+
+.alert-warning {
+    background: rgba(255, 174, 66, 0.10);
+    border-left: 4px solid #ffb347;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+}
+
+.alert-time {
+    color: #7f8a98;
+    font-size: 0.72rem;
+}
+
+.section-label {
+    color: #ffffff;
+    font-size: 1.15rem;
+    font-weight: 750;
+    margin: 10px 0 12px 0;
+}
+
+div[data-testid="stFileUploader"] {
+    border: 1px dashed #46515e;
+    border-radius: 12px;
+    padding: 8px;
+}
+
+.stButton > button {
+    width: 100%;
+    border-radius: 10px;
+    font-weight: 700;
+    min-height: 42px;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
-st.title("🦺 AI Construction Site Safety Monitor")
-st.caption("Real-time PPE compliance & restricted-zone detection — fully offline (local YOLOv8 model)")
 
-# ---------------------------------------------------------------------------
-# Sidebar — all the interactive controls
-# ---------------------------------------------------------------------------
-st.sidebar.header("⚙️ Settings")
+# -------------------------------------------------
+# HELPERS
+# -------------------------------------------------
 
-model_path = st.sidebar.text_input("Model weights path (best.pt)", value=MODEL_PATH)
+MODEL_PATHS = [
+    "best.pt",
+    os.path.join("models", "best.pt"),
+]
+
+
+def find_model():
+    for path in MODEL_PATHS:
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def build_zone(width, height, enabled):
+    if not enabled:
+        return None
+
+    return np.array([
+        [int(width * 0.60), int(height * 0.15)],
+        [int(width * 0.95), int(height * 0.15)],
+        [int(width * 0.95), int(height * 0.85)],
+        [int(width * 0.60), int(height * 0.85)],
+    ], dtype=np.int32)
+
+
+def make_gauge(value):
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=value,
+        number={
+            "suffix": "%",
+            "font": {"size": 40, "color": "#ffffff"}
+        },
+        title={
+            "text": "Safety Compliance",
+            "font": {"size": 18, "color": "#aeb7c2"}
+        },
+        gauge={
+            "axis": {
+                "range": [0, 100],
+                "tickcolor": "#8b95a1"
+            },
+            "bar": {"color": "#55d695"},
+            "bgcolor": "#202833",
+            "borderwidth": 0,
+            "steps": [
+                {"range": [0, 50], "color": "#3a2024"},
+                {"range": [50, 80], "color": "#3c3422"},
+                {"range": [80, 100], "color": "#1e382e"},
+            ],
+        }
+    ))
+
+    fig.update_layout(
+        height=300,
+        paper_bgcolor="rgba(0,0,0,0)",
+        font={"color": "white"},
+        margin={"l": 25, "r": 25, "t": 55, "b": 10}
+    )
+    return fig
+
+
+def count_current_detections(monitor, frame):
+    """
+    Runs a lightweight prediction for current frame statistics.
+    The annotated frame is still produced by monitor.process_frame().
+    """
+    result = monitor.model(
+        frame,
+        conf=monitor.confidence,
+        imgsz=monitor.imgsz,
+        verbose=False
+    )[0]
+
+    people = 0
+    violations = 0
+
+    for box in result.boxes:
+        class_id = int(box.cls[0])
+        label = monitor.model.names.get(
+            class_id,
+            monitor.model.names[class_id]
+            if isinstance(monitor.model.names, list)
+            else str(class_id)
+        )
+
+        if label == "Person":
+            people += 1
+
+        if label in {"NO-Hardhat", "NO-Safety Vest"}:
+            violations += 1
+
+    return people, violations
+
+
+def metric_card(column, label, value, note):
+    with column:
+        st.markdown(
+            f"""
+            <div class="metric-card">
+                <div class="metric-label">{label}</div>
+                <div class="metric-value">{value}</div>
+                <div class="metric-note">{note}</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+
+# -------------------------------------------------
+# HEADER
+# -------------------------------------------------
+
+left_header, right_header = st.columns([5, 1])
+
+with left_header:
+    st.markdown("""
+    <div class="hero">
+        <div class="hero-title">🦺 SiteSentinel AI</div>
+        <div class="hero-subtitle">
+            Real-Time Construction Site Safety Monitoring
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+with right_header:
+    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown(
+        '<div class="status-online">● SYSTEM ONLINE</div>',
+        unsafe_allow_html=True
+    )
+    st.caption(datetime.now().strftime("%d %b %Y · %I:%M %p"))
+
+
+# -------------------------------------------------
+# SIDEBAR
+# -------------------------------------------------
+
+st.sidebar.title("Control Center")
+
+source_type = st.sidebar.radio(
+    "Input Source",
+    ["Upload Video", "Webcam"]
+)
 
 confidence = st.sidebar.slider(
-    "Detection confidence threshold", min_value=0.1, max_value=0.9,
-    value=DEFAULT_CONFIDENCE, step=0.05,
-    help="Lower = catches more objects but more false positives"
+    "Detection Confidence",
+    min_value=0.10,
+    max_value=0.90,
+    value=0.40,
+    step=0.05
 )
 
-frame_skip = st.sidebar.slider(
-    "Process every Nth frame", min_value=1, max_value=5, value=2,
-    help="Higher = faster but choppier. 2-3 is usually a good balance on CPU."
+imgsz = st.sidebar.select_slider(
+    "Inference Resolution",
+    options=[320, 384, 416, 512, 640],
+    value=384
+)
+
+zone_enabled = st.sidebar.toggle(
+    "Restricted Zone",
+    value=True
 )
 
 st.sidebar.divider()
-st.sidebar.subheader("🚧 Restricted Zone")
-zone_enabled = st.sidebar.checkbox("Enable restricted zone detection", value=True)
 
-if zone_enabled:
-    st.sidebar.caption("Define zone as % of frame (works on any video size)")
-    zx1 = st.sidebar.slider("Left edge (%)", 0, 100, 60)
-    zy1 = st.sidebar.slider("Top edge (%)", 0, 100, 10)
-    zx2 = st.sidebar.slider("Right edge (%)", 0, 100, 100)
-    zy2 = st.sidebar.slider("Bottom edge (%)", 0, 100, 100)
+model_path = find_model()
 
-st.sidebar.divider()
-source_type = st.sidebar.radio("📹 Video source", ["Upload video", "Webcam (live)"])
+if model_path:
+    st.sidebar.success(f"Model loaded: {model_path}")
+else:
+    st.sidebar.error(
+        "Model not found. Put best.pt in event/ "
+        "or event/models/"
+    )
 
-uploaded_file = None
-if source_type == "Upload video":
-    uploaded_file = st.sidebar.file_uploader("Upload demo video", type=["mp4", "mov", "avi"])
+uploaded_video = None
 
-start_btn = st.sidebar.button("▶ Start Monitoring", type="primary", use_container_width=True)
-stop_btn = st.sidebar.button("⏹ Stop", use_container_width=True)
+if source_type == "Upload Video":
+    uploaded_video = st.sidebar.file_uploader(
+        "Upload construction video",
+        type=["mp4", "avi", "mov", "mkv"]
+    )
 
-if "running" not in st.session_state:
+start_button = st.sidebar.button(
+    "Start Safety Monitoring",
+    type="primary",
+    disabled=(model_path is None)
+)
+
+stop_button = st.sidebar.button("Stop")
+
+
+# -------------------------------------------------
+# SESSION STATE
+# -------------------------------------------------
+
+defaults = {
+    "total_people": 0,
+    "total_violations": 0,
+    "frames_processed": 0,
+    "fps": 0.0,
+    "running": False,
+    "monitor": None,
+}
+
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+if stop_button:
     st.session_state.running = False
-if start_btn:
-    st.session_state.running = True
-if stop_btn:
-    st.session_state.running = False
 
-# ---------------------------------------------------------------------------
-# Main layout — tabs for Live view vs Analytics
-# ---------------------------------------------------------------------------
-tab_live, tab_analytics = st.tabs(["🎥 Live Monitor", "📊 Analytics"])
 
-with tab_live:
-    top_row = st.columns([3, 1])
-    with top_row[0]:
-        video_placeholder = st.empty()
-    with top_row[1]:
-        live_badge_placeholder = st.empty()
-        fps_placeholder = st.empty()
-        m1 = st.empty()
-        m2 = st.empty()
-        m3 = st.empty()
+# -------------------------------------------------
+# KPI CARDS
+# -------------------------------------------------
 
-with tab_analytics:
-    st.subheader("Violation breakdown")
-    chart_placeholder = st.empty()
-    st.subheader("Full violation log")
-    log_placeholder = st.empty()
-    download_placeholder = st.empty()
+k1, k2, k3, k4 = st.columns(4)
 
-# ---------------------------------------------------------------------------
-# Monitoring loop
-# ---------------------------------------------------------------------------
-if st.session_state.running:
+metric_card(
+    k1,
+    "Workers Detected",
+    str(st.session_state.total_people),
+    "Current frame"
+)
+
+metric_card(
+    k2,
+    "PPE Violations",
+    str(st.session_state.total_violations),
+    "Logged incidents"
+)
+
+processed = st.session_state.frames_processed
+violations = st.session_state.total_violations
+
+if processed > 0:
+    compliance = max(
+        0.0,
+        min(
+            100.0,
+            100.0 - (violations / max(processed, 1)) * 100
+        )
+    )
+else:
+    compliance = 100.0
+
+metric_card(
+    k3,
+    "Compliance",
+    f"{compliance:.1f}%",
+    "Safety score"
+)
+
+metric_card(
+    k4,
+    "Processing FPS",
+    f"{st.session_state.fps:.1f}",
+    "Current speed"
+)
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+
+# -------------------------------------------------
+# MAIN DASHBOARD
+# -------------------------------------------------
+
+video_column, alert_column = st.columns([2.5, 1])
+
+with video_column:
+    st.markdown(
+        '<div class="section-label">Live Safety Monitoring</div>',
+        unsafe_allow_html=True
+    )
+    video_placeholder = st.empty()
+    status_placeholder = st.empty()
+
+    if not start_button:
+        video_placeholder.info(
+            "Select an input source and click "
+            "`Start Safety Monitoring`."
+        )
+
+with alert_column:
+    st.markdown(
+        '<div class="section-label">Live Alerts</div>',
+        unsafe_allow_html=True
+    )
+    alerts_placeholder = st.empty()
+
+    alerts_placeholder.markdown("""
+    <div class="panel">
+        <div style="color:#8f9aa7;">
+            No active alerts. Monitoring is idle.
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# -------------------------------------------------
+# RUN DETECTION
+# -------------------------------------------------
+
+if start_button:
+
+    if source_type == "Upload Video" and uploaded_video is None:
+        st.error("Upload a video first.")
+        st.stop()
+
     try:
-        monitor = load_monitor(model_path)
-        monitor.confidence = confidence  # update live without reloading model
-        monitor.violations = []  # fresh log for this run
-    except Exception as e:
-        st.error(f"Could not load model at '{model_path}'. Make sure best.pt "
-                 f"is in this folder (or update the path in the sidebar). Error: {e}")
+        monitor = SafetyMonitor(
+            model_path=model_path,
+            confidence=confidence,
+            restricted_zone=None,
+            imgsz=imgsz
+        )
+
+        st.session_state.monitor = monitor
+        st.session_state.running = True
+
+    except Exception as error:
+        st.error(f"Could not load the YOLO model: {error}")
         st.stop()
 
-    if source_type == "Webcam (live)":
-        cap_source = 0
+    temp_path = None
+
+    if source_type == "Upload Video":
+
+        suffix = os.path.splitext(uploaded_video.name)[1]
+
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=suffix
+        ) as temp_file:
+            temp_file.write(uploaded_video.getbuffer())
+            temp_path = temp_file.name
+
+        cap = cv2.VideoCapture(temp_path)
+
     else:
-        if uploaded_file is None:
-            st.warning("Please upload a video file first.")
-            st.stop()
-        tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-        tfile.write(uploaded_file.read())
-        cap_source = tfile.name
+        cap = cv2.VideoCapture(0)
 
-    cap = cv2.VideoCapture(cap_source)
     if not cap.isOpened():
-        st.error("Could not open video source. If using webcam, check camera permissions.")
+        st.error("Could not open the selected video source.")
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
         st.stop()
 
-    # Set the pixel zone now that we know frame dimensions
-    ret0, frame0 = cap.read()
-    if not ret0:
-        st.error("Could not read from video source.")
-        st.stop()
-    h, w = frame0.shape[:2]
-    # Note: we already consumed frame 0 above to read its dimensions.
-    # We do NOT seek back to frame 0 — cv2's CAP_PROP_POS_FRAMES seek is
-    # unreliable across video codecs and can return bad/empty frames.
-    # Losing one frame at the very start is harmless.
-
-    if zone_enabled:
-        zone = np.array([
-            [int(w * zx1 / 100), int(h * zy1 / 100)],
-            [int(w * zx2 / 100), int(h * zy1 / 100)],
-            [int(w * zx2 / 100), int(h * zy2 / 100)],
-            [int(w * zx1 / 100), int(h * zy2 / 100)],
-        ], dtype=np.int32)
-        monitor.restricted_zone = zone
-
-    frame_no = 0
-    prev_time = time.time()
-    last_annotated_rgb = None
-
-    live_badge_placeholder.markdown('<span class="live-badge">● LIVE</span>', unsafe_allow_html=True)
+    frame_number = 0
+    last_time = time.time()
 
     while cap.isOpened() and st.session_state.running:
-        ret, frame = cap.read()
-        if not ret or frame is None or frame.size == 0:
+
+        success, frame = cap.read()
+
+        if not success:
             break
-        frame_no += 1
 
-        if frame_no % frame_skip == 0 or last_annotated_rgb is None:
-            try:
-                annotated = monitor.process_frame(frame, frame_no)
-                if annotated is None:
-                    continue
-                # Ensure 3-channel uint8 BGR before converting, in case the
-                # source video has an unusual format (grayscale, alpha, etc.)
-                if len(annotated.shape) == 2:
-                    annotated = cv2.cvtColor(annotated, cv2.COLOR_GRAY2BGR)
-                elif annotated.shape[2] == 4:
-                    annotated = cv2.cvtColor(annotated, cv2.COLOR_BGRA2BGR)
-                annotated = annotated.astype("uint8")
-                last_annotated_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
-            except Exception as frame_err:
-                st.warning(f"Skipped a bad frame: {frame_err}")
-                continue
+        frame_number += 1
 
-        if last_annotated_rgb is not None:
-            video_placeholder.image(last_annotated_rgb, channels="RGB", use_column_width=True)
+        height, width = frame.shape[:2]
 
-        now = time.time()
-        fps = 1.0 / max(now - prev_time, 1e-6)
-        prev_time = now
-        fps_placeholder.caption(f"⚡ {fps:.1f} FPS")
+        monitor.restricted_zone = build_zone(
+            width,
+            height,
+            zone_enabled
+        )
 
-        df = monitor.get_log()
-        total = len(df)
-        ppe_count = int((df["violation_type"].isin(
-            ["NO-Hardhat", "NO-Safety Vest"])).sum()) if not df.empty else 0
-        zone_count = int((df["violation_type"] == "unauthorized-zone-entry").sum()) if not df.empty else 0
+        frame_start = time.time()
 
-        m1.metric("Total Violations", total)
-        m2.metric("PPE Violations", ppe_count)
-        m3.metric("Zone Intrusions", zone_count)
+        people, frame_violations = count_current_detections(
+            monitor,
+            frame.copy()
+        )
 
-        if not df.empty:
-            counts = df["violation_type"].value_counts()
-            chart_placeholder.bar_chart(counts)
-            log_placeholder.dataframe(df.tail(20), use_container_width=True, height=300)
+        annotated_frame = monitor.process_frame(
+            frame,
+            frame_number
+        )
 
-        # Re-check the stop button each loop without blocking
-        time.sleep(0.01)
+        elapsed = max(
+            time.time() - frame_start,
+            0.0001
+        )
+
+        fps = 1.0 / elapsed
+
+        st.session_state.total_people = people
+        st.session_state.total_violations = len(
+            monitor.violations
+        )
+        st.session_state.frames_processed = frame_number
+        st.session_state.fps = fps
+
+        rgb_frame = cv2.cvtColor(
+            annotated_frame,
+            cv2.COLOR_BGR2RGB
+        )
+
+        video_placeholder.image(
+            rgb_frame,
+            channels="RGB",
+            use_column_width=True
+        )
+
+        status_placeholder.caption(
+            f"Frame: {frame_number}  |  "
+            f"FPS: {fps:.1f}  |  "
+            f"People: {people}  |  "
+            f"Current violations: {frame_violations}"
+        )
+
+        recent = monitor.get_log()
+
+        if recent.empty:
+
+            alerts_placeholder.markdown("""
+            <div class="panel">
+                <div style="color:#62db9b;font-weight:700;">
+                    No violations detected
+                </div>
+                <div style="color:#8f9aa7;margin-top:5px;">
+                    Site status is currently safe.
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        else:
+
+            latest = recent.tail(6).iloc[::-1]
+
+            alert_html = '<div class="panel">'
+
+            for _, row in latest.iterrows():
+
+                violation = str(
+                    row["violation_type"]
+                )
+
+                css_class = (
+                    "alert-warning"
+                    if violation == "unauthorized-zone-entry"
+                    else "alert-critical"
+                )
+
+                display_name = violation.replace(
+                    "-",
+                    " "
+                )
+
+                alert_html += f"""
+                <div class="{css_class}">
+                    <b>{display_name}</b>
+                    <div class="alert-time">
+                        {row["timestamp"]}
+                    </div>
+                </div>
+                """
+
+            alert_html += "</div>"
+
+            alerts_placeholder.markdown(
+                alert_html,
+                unsafe_allow_html=True
+            )
+
+        current_time = time.time()
+
+        if current_time - last_time < 0.01:
+            time.sleep(0.01)
+
+        last_time = current_time
 
     cap.release()
-    live_badge_placeholder.empty()
 
-    final_df = monitor.get_log()
-    if not final_df.empty:
-        report_path = monitor.export_report()
-        with open(report_path, "rb") as f:
-            download_placeholder.download_button(
-                "⬇ Download Violation Report (CSV)",
-                data=f,
-                file_name="violation_report.csv",
-                mime="text/csv",
-            )
-    st.success(f"Processing complete. {len(final_df)} violations logged.")
+    if temp_path and os.path.exists(temp_path):
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+
     st.session_state.running = False
 
-else:
-    with tab_live:
-        video_placeholder.info(
-            "Configure your settings in the sidebar (confidence, restricted zone, "
-            "video source), then click **Start Monitoring**."
+    if frame_number > 0:
+        st.success(
+            f"Monitoring completed. "
+            f"{len(monitor.violations)} violations logged."
+        )
+
+
+# -------------------------------------------------
+# ANALYTICS
+# -------------------------------------------------
+
+st.markdown("<br>", unsafe_allow_html=True)
+st.markdown(
+    '<div class="section-label">Safety Analytics</div>',
+    unsafe_allow_html=True
+)
+
+chart_column, report_column = st.columns([1, 1.4])
+
+with chart_column:
+    st.plotly_chart(
+        make_gauge(compliance),
+        use_container_width=True,
+        config={"displayModeBar": False}
+    )
+
+with report_column:
+
+    st.markdown(
+        '<div class="panel-title">Recent Violation Report</div>',
+        unsafe_allow_html=True
+    )
+
+    active_monitor = st.session_state.monitor
+
+    if active_monitor is not None:
+
+        report = active_monitor.get_log()
+
+        if not report.empty:
+
+            st.dataframe(
+                report.iloc[::-1],
+                use_container_width=True,
+                hide_index=True
+            )
+
+            csv_data = report.to_csv(
+                index=False
+            ).encode("utf-8")
+
+            st.download_button(
+                "Download Compliance Report (CSV)",
+                data=csv_data,
+                file_name="site_sentinel_report.csv",
+                mime="text/csv"
+            )
+
+        else:
+            st.info(
+                "No violations have been logged yet."
+            )
+
+    else:
+        st.info(
+            "Run monitoring to generate analytics."
         )
