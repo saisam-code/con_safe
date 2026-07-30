@@ -1,158 +1,356 @@
-<<<<<<< HEAD
 # 🦺 AI Construction Site Safety Monitor
 
-Real-time PPE (helmet/vest) compliance detection + restricted-zone intrusion
-alerts, built with YOLOv8 + OpenCV + Streamlit.
+> Real-time AI-powered construction site safety monitoring using YOLOv8, OpenCV, and Streamlit.
 
-Built for HACKSPIRIT 2K26 — Problem Statement 4: *AI Construction Site Safety
-Monitoring*.
-
----
-
-## 1. What this covers vs. the problem statement
-
-| Requirement in PS4 | Where it's handled |
-|---|---|
-| Detect missing PPE | `detector.py` — YOLO classes `no-helmet` / `no-vest` |
-| Unauthorized access | `detector.py` — `RESTRICTED_ZONE` polygon + `pointPolygonTest` |
-| Real-time alerts | Red overlay boxes + on-screen text in the video feed |
-| Compliance reports | `app.py` — live log table + CSV export |
-| Interactive dashboard | `app.py` — Streamlit UI |
-
-Hazardous worker behavior / unsafe machinery detection is a stretch goal —
-mention it as "future scope" if judges ask, don't try to build it tonight.
+![Python](https://img.shields.io/badge/Python-3.11-blue)
+![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-red)
+![OpenCV](https://img.shields.io/badge/OpenCV-4.x-green)
+![Streamlit](https://img.shields.io/badge/Streamlit-Live%20Dashboard-orange)
 
 ---
 
-## 2. Setup (do this first — needs internet)
+# 📌 Overview
+
+Construction sites are among the most hazardous workplaces. Manual monitoring of Personal Protective Equipment (PPE) compliance is time-consuming and prone to human error.
+
+This project automates construction site monitoring by using a YOLOv8 object detection model to identify workers, helmets, masks, safety vests, vehicles, and machinery from video streams. It generates real-time alerts for PPE violations and unauthorized access into restricted zones while maintaining a live violation log and compliance dashboard.
+
+---
+
+# 🎯 Problem Statement
+
+Build an intelligent monitoring system capable of:
+
+- Detecting workers in real time
+- Detecting PPE compliance
+- Identifying missing safety equipment
+- Monitoring restricted zones
+- Logging incidents
+- Generating compliance reports
+
+---
+
+# 🚀 Features
+
+## ✅ Real-Time PPE Detection
+
+Detects:
+
+- Hardhat
+- Safety Vest
+- Mask
+- Person
+- Vehicle
+- Machinery
+- Safety Cone
+
+---
+
+## 🚨 PPE Violation Detection
+
+Automatically flags workers without:
+
+- Hardhat
+- Mask
+- Safety Vest
+
+Violation boxes are highlighted in red.
+
+---
+
+## 🚧 Restricted Zone Monitoring
+
+A configurable virtual restricted area is drawn on the video.
+
+Whenever a detected person enters this region, the system immediately raises an alert.
+
+---
+
+## 📹 Video Processing
+
+Supports
+
+- Uploaded Videos
+- Webcam Input
+- Live Frame Processing
+- Real-Time Detection
+
+---
+
+## 📊 Live Dashboard
+
+The Streamlit dashboard displays
+
+- Live Video Feed
+- Total Violations
+- Recent Alerts
+- Violation Log
+- CSV Export
+
+---
+
+## 📁 Compliance Report
+
+Every detected violation is logged with
+
+- Timestamp
+- Violation Type
+- Confidence Score
+
+The report can be exported as CSV.
+
+---
+
+# 🧠 AI Model
+
+This project uses a pretrained YOLOv8 PPE detection model.
+
+Classes detected:
+
+| ID | Class |
+|----|--------|
+|0|Hardhat|
+|1|Mask|
+|2|NO-Hardhat|
+|3|NO-Mask|
+|4|NO-Safety Vest|
+|5|Person|
+|6|Safety Cone|
+|7|Safety Vest|
+|8|Machinery|
+|9|Vehicle|
+
+---
+
+# 🛠 Tech Stack
+
+| Technology | Purpose |
+|------------|----------|
+|Python|Backend|
+|YOLOv8|Object Detection|
+|OpenCV|Video Processing|
+|Streamlit|Dashboard|
+|Pandas|Violation Logs|
+|NumPy|Frame Operations|
+|Pillow|Image Handling|
+
+---
+
+# 📂 Project Structure
+
+```
+event/
+│
+├── app.py
+├── detector.py
+├── requirements.txt
+├── README.md
+├── PROJECT_DESCRIPTION.md
+│
+├── models/
+│   └── best.pt
+│
+└── pages/
+    └── Dashboard_UI.py
+```
+
+---
+
+# ⚙ Installation
+
+Clone the repository
 
 ```bash
-cd safety-monitor
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+git clone https://github.com/yourusername/construction-site-safety-monitor.git
+```
+
+Enter the project
+
+```bash
+cd construction-site-safety-monitor
+```
+
+Create virtual environment
+
+```bash
+python -m venv facevenv
+```
+
+Activate
+
+Windows
+
+```bash
+facevenv\Scripts\activate
+```
+
+Install dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
-## 3. The model — already picked, no training needed
+---
 
-We're using this public pretrained model:
-**https://universe.roboflow.com/testcasque/ppe-detection-qlq3d**
+# ▶ Run
 
-- 5,140 images, YOLOv8m, mAP@50 53.4%, CC BY 4.0 license
-- 10 classes: `helmet`, `vest`, `goggles`, `boots`, `gloves`, and their
-  `no-*` counterparts (`no-helmet`, `no-vest`, etc.)
-- It has **no `person` class**, so `detector.py` pairs it with a small
-  local YOLOv8n (COCO) model just for detecting people for the zone check.
-  This is already wired up — nothing to configure here.
-
-### Get a free Roboflow API key
-
-1. Go to https://app.roboflow.com and sign up (free tier is enough)
-2. Go to **Settings → API Keys** (or `https://app.roboflow.com/settings/api`)
-3. Copy your **Private API Key**
-4. Paste it into the Streamlit sidebar when you run the app, or pass it via
-   `--api-key` on the CLI
-
-No `.pt` file to download, no training step, no `CLASS_NAMES` editing —
-the classes above are already hardcoded in `detector.py` to match this
-exact dataset.
-
-**Note:** this calls Roboflow's hosted inference API over the network, so
-you need internet during the actual demo (not just setup). If your venue
-wifi is unreliable, test this early and have a recorded screen-capture
-backup of a working run, just in case.
-
-### If you have 20 spare minutes: fine-tune your own (optional, more impressive)
-
-If you want to say "we fine-tuned it ourselves" instead of "we used a
-hosted model": on the dataset page, use **Download Dataset → format
-YOLOv8**, then:
-
-```python
-from ultralytics import YOLO
-model = YOLO("yolov8n.pt")
-model.train(data="path/to/data.yaml", epochs=15, imgsz=640)
-# best weights saved to runs/detect/train/weights/best.pt
-```
-
-This is optional — the hosted-API approach above is faster and fully
-sufficient for the demo.
-
-## 4. Get demo video (no rights issues)
-
-Use royalty-free stock footage — **do not use random scraped accident/safety
-footage**, same reasoning as before with real accident data:
-
-- **Pexels** (pexels.com) — search "construction site", "workers helmet"
-- **Pixabay** (pixabay.com) — same search terms
-- **Videvo** (videvo.net)
-
-Download 1–2 short clips (30–60 sec), one showing compliant workers and one
-showing someone without a helmet, for contrast in your demo.
-
-## 5. Calibrate the restricted zone
-
-Open `detector.py`, find `RESTRICTED_ZONE`. The four (x, y) points define a
-polygon in pixel coordinates. Run your video once, pause on a frame, and
-eyeball coordinates for whatever area you want to mark "restricted" (e.g. a
-crane zone, an edge, a pit). Adjust the four points to roughly outline it.
-
-## 6. Run it
-
-**Quick CLI test (no UI, fastest way to check the model works):**
-```bash
-python detector.py --source path/to/demo_video.mp4 --api-key YOUR_ROBOFLOW_KEY
-```
-
-**Full dashboard (this is what you demo to judges):**
 ```bash
 streamlit run app.py
 ```
-Then in the sidebar: paste your Roboflow API key, pick "Upload video",
-select your clip, click **Start Monitoring**. You'll see the annotated
-feed, live violation counter, log table, and a CSV download button once
-it finishes.
 
-The first run will also auto-download `yolov8n.pt` (a few MB, for the
-person/zone detector) — needs internet, happens once, then it's cached.
+Open
 
----
-
-## 7. Pitch script for judges
-
-> "Manual safety supervision on construction sites is inconsistent and
-> doesn't scale. We built a real-time monitoring system with a dual-model
-> pipeline: a YOLOv8 model trained on a public PPE dataset detects whether
-> workers are wearing helmets, vests, goggles, gloves, and boots, while a
-> second lightweight local model detects people and checks whether they've
-> entered a restricted zone. OpenCV handles frame processing and overlay
-> rendering, and every violation is logged with a timestamp and surfaced on
-> a live Streamlit dashboard — giving safety officers a compliance report
-> instead of having to patrol manually. With access to more sensor data —
-> like machinery telemetry — this could extend to predictive maintenance and
-> hazard forecasting, which is the direction we'd take it next."
-
-If asked "is this trained on real accident data" — be upfront, same honest
-answer as before:
-
-> "We used public, royalty-free construction footage and a PPE dataset from
-> Roboflow for training/testing, since proprietary site-safety footage
-> requires institutional licensing. The detection pipeline is
-> dataset-agnostic, so it would directly extend to a company's real CCTV
-> footage in production."
+```
+http://localhost:8501
+```
 
 ---
 
-## 8. If something breaks 20 minutes before demo
+# 📈 Workflow
 
-- **Model won't load / wrong classes** → double check `CLASS_NAMES` in
-  `detector.py` matches your dataset's `data.yaml` exactly, including order.
-- **Too slow / laggy on CPU** → use `yolov8n` (nano, smallest/fastest
-  variant), lower video resolution, or pre-process/resize the demo video to
-  640px width before running.
-- **Streamlit crashes on video upload** → fall back to the CLI runner
-  (`python detector.py --source video.mp4`) which uses OpenCV's own window —
-  more reliable if you're short on time, and still a solid live demo.
-=======
-# con_safe
->>>>>>> 11e45783db0234a04e9e25521c216125e9c2542d
+```
+Video/Webcam
+      │
+      ▼
+OpenCV Frame Capture
+      │
+      ▼
+YOLOv8 PPE Detection
+      │
+      ▼
+Detect Objects
+      │
+      ▼
+Violation Check
+      │
+      ▼
+Restricted Zone Check
+      │
+      ▼
+Dashboard Update
+      │
+      ▼
+CSV Logging
+```
+
+---
+
+# 📸 Detection Pipeline
+
+```
+Input Video
+
+↓
+
+YOLOv8
+
+↓
+
+Persons
+Helmet
+Vest
+Mask
+Vehicles
+Machinery
+
+↓
+
+Violation Detection
+
+↓
+
+Bounding Boxes
+
+↓
+
+Dashboard
+
+↓
+
+Violation Report
+```
+
+---
+
+# 💡 Future Improvements
+
+- Face Recognition
+- Worker Identification
+- Attendance Integration
+- Multi-Camera Support
+- Email Alerts
+- SMS Notifications
+- WhatsApp Alerts
+- Heatmaps
+- PPE Analytics
+- Safety Score Prediction
+- Cloud Deployment
+- Database Storage
+- Edge AI Optimization
+
+---
+
+# 👨‍💻 Team Contribution
+
+### AI & Computer Vision
+
+- YOLOv8 integration
+- PPE detection
+- Violation detection
+- Restricted zone monitoring
+
+### Backend
+
+- OpenCV pipeline
+- Video processing
+- CSV logging
+
+### Frontend
+
+- Streamlit dashboard
+- Live statistics
+- Interactive controls
+
+### Documentation
+
+- Project architecture
+- Setup guide
+- User documentation
+
+---
+
+# 📚 References
+
+- Ultralytics YOLOv8
+- OpenCV Documentation
+- Streamlit Documentation
+- Roboflow Universe
+- Hugging Face PPE Models
+
+---
+
+# 🏆 Hackathon Value
+
+✔ Real-time AI
+
+✔ Practical Industry Use Case
+
+✔ Computer Vision
+
+✔ Dashboard Analytics
+
+✔ Automated Safety Monitoring
+
+✔ Easy Deployment
+
+✔ Scalable Architecture
+
+---
+
+# 📜 License
+
+This project is developed for educational and hackathon purposes.
+
+---
+
+# ⭐ If you found this project useful, consider giving it a star.
