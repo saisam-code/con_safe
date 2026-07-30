@@ -23,7 +23,7 @@ import pandas as pd
 from datetime import datetime
 from ultralytics import YOLO
 
-MODEL_PATH = "model/best.pt"
+MODEL_PATH = "models/best.pt"
 
 CLASS_NAMES = {
     0: "Hardhat",
@@ -44,14 +44,18 @@ DEFAULT_CONFIDENCE = 0.4
 class SafetyMonitor:
     def __init__(self, model_path: str = MODEL_PATH,
                  confidence: float = DEFAULT_CONFIDENCE,
-                 restricted_zone: np.ndarray | None = None):
+                 restricted_zone: np.ndarray | None = None,
+                 imgsz: int = 384):
         """
         restricted_zone: Nx2 array of (x, y) pixel points defining a polygon,
                           or None to disable the zone check entirely.
+        imgsz: inference resolution. Lower = faster but less accurate.
+               320-384 is a good CPU speed/accuracy tradeoff for a demo.
         """
         self.model = YOLO(model_path)
         self.confidence = confidence
         self.restricted_zone = restricted_zone
+        self.imgsz = imgsz
         self.violations = []
 
     def _in_restricted_zone(self, cx: int, cy: int) -> bool:
@@ -67,7 +71,7 @@ class SafetyMonitor:
         })
 
     def process_frame(self, frame: np.ndarray, frame_no: int = 0) -> np.ndarray:
-        results = self.model(frame, conf=self.confidence, verbose=False)[0]
+        results = self.model(frame, conf=self.confidence, imgsz=self.imgsz, verbose=False)[0]
 
         if self.restricted_zone is not None:
             overlay = frame.copy()

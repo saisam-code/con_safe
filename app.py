@@ -27,6 +27,17 @@ from detector import SafetyMonitor, MODEL_PATH, DEFAULT_CONFIDENCE
 
 st.set_page_config(page_title="AI Construction Site Safety Monitor", layout="wide")
 
+
+@st.cache_resource(show_spinner="Loading model (first run only)...")
+def load_monitor(model_path: str):
+    """Cached so the YOLO model is loaded from disk ONCE, not on every
+    slider tweak / Streamlit rerun. This is the single biggest speed win.
+    Cached only on model_path — confidence is set afterward so tweaking
+    the slider doesn't reload the model."""
+    return SafetyMonitor(model_path, confidence=DEFAULT_CONFIDENCE)
+
+
+
 # ---------------------------------------------------------------------------
 # Minimal custom styling for a more "dashboard" feel
 # ---------------------------------------------------------------------------
@@ -70,6 +81,11 @@ confidence = st.sidebar.slider(
     "Detection confidence threshold", min_value=0.1, max_value=0.9,
     value=DEFAULT_CONFIDENCE, step=0.05,
     help="Lower = catches more objects but more false positives"
+)
+
+frame_skip = st.sidebar.slider(
+    "Process every Nth frame", min_value=1, max_value=5, value=2,
+    help="Higher = faster but choppier. 2-3 is usually a good balance on CPU."
 )
 
 st.sidebar.divider()
@@ -128,7 +144,9 @@ with tab_analytics:
 # ---------------------------------------------------------------------------
 if st.session_state.running:
     try:
-        monitor = SafetyMonitor(model_path, confidence=confidence)
+        monitor = load_monitor(model_path)
+        monitor.confidence = confidence  # update live without reloading model
+        monitor.violations = []  # fresh log for this run
     except Exception as e:
         st.error(f"Could not load model at '{model_path}'. Make sure best.pt "
                  f"is in this folder (or update the path in the sidebar). Error: {e}")
@@ -168,6 +186,7 @@ if st.session_state.running:
 
     frame_no = 0
     prev_time = time.time()
+    last_annotated_rgb = None
 
     live_badge_placeholder.markdown('<span class="live-badge">● LIVE</span>', unsafe_allow_html=True)
 
@@ -177,9 +196,11 @@ if st.session_state.running:
             break
         frame_no += 1
 
-        annotated = monitor.process_frame(frame, frame_no)
-        annotated_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
-        video_placeholder.image(annotated_rgb, channels="RGB", use_container_width=True)
+        if frame_no % frame_skip == 0 or last_annotated_rgb is None:
+            annotated = monitor.process_frame(frame, frame_no)
+            last_annotated_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+
+        video_placeholder.image(last_annotated_rgb, channels="RGB", use_container_width=True)
 
         now = time.time()
         fps = 1.0 / max(now - prev_time, 1e-6)
