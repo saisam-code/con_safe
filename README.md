@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🦺 AI Construction Site Safety Monitor
 
 Real-time PPE (helmet/vest) compliance detection + restricted-zone intrusion
@@ -152,3 +153,6 @@ answer as before:
 - **Streamlit crashes on video upload** → fall back to the CLI runner
   (`python detector.py --source video.mp4`) which uses OpenCV's own window —
   more reliable if you're short on time, and still a solid live demo.
+=======
+# con_safe
+>>>>>>> 11e45783db0234a04e9e25521c216125e9c2542d

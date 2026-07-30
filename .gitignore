@@ -1,0 +1,5 @@
+facevenv/
+__pycache__/
+*.pyc
+train_dataset/
+runs/
